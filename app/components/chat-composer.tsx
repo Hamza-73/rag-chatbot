@@ -17,7 +17,7 @@ import {
   getFileType,
   type Attachment,
 } from "./file-utils";
-import { ArrowUpIcon, PaperclipIcon, XIcon } from "./icons";
+import { ArrowUpIcon, EyeIcon, PaperclipIcon, XIcon } from "./icons";
 
 const MAX_TEXTAREA_HEIGHT = 200;
 
@@ -27,6 +27,7 @@ type ChatComposerProps = {
   attachments: Attachment[];
   onAddFiles: (files: File[]) => void;
   onRemoveAttachment: (id: string) => void;
+  onPreviewFile: (file: File) => void;
   errors: string[];
   isSubmitting: boolean;
   onSubmit: () => void;
@@ -38,6 +39,7 @@ export function ChatComposer({
   attachments,
   onAddFiles,
   onRemoveAttachment,
+  onPreviewFile,
   errors,
   isSubmitting,
   onSubmit,
@@ -130,21 +132,30 @@ export function ChatComposer({
               return (
                 <li
                   key={id}
-                  className="flex max-w-60 items-center gap-2.5 rounded-xl border border-line bg-background/60 py-1.5 pl-2 pr-1.5"
+                  className="flex max-w-60 items-center gap-1 rounded-xl border border-line bg-background/60 py-1.5 pl-2 pr-1.5"
                 >
-                  <span
-                    className={`grid size-8 shrink-0 place-items-center rounded-lg text-[9px] font-semibold tracking-wide ${type.className}`}
+                  <button
+                    type="button"
+                    onClick={() => onPreviewFile(file)}
+                    title={`Preview ${file.name}`}
+                    aria-label={`Preview ${file.name}`}
+                    className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left transition hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20"
                   >
-                    {type.label}
-                  </span>
-                  <span className="min-w-0 max-w-44">
-                    <span className="block truncate text-[13px] font-medium leading-tight">
-                      {file.name}
+                    <span
+                      className={`grid size-8 shrink-0 place-items-center rounded-lg text-[9px] font-semibold tracking-wide ${type.className}`}
+                    >
+                      {type.label}
                     </span>
-                    <span className="block text-[11px] leading-tight text-muted">
-                      {formatFileSize(file.size)}
+                    <span className="min-w-0 max-w-44">
+                      <span className="block truncate text-[13px] font-medium leading-tight">
+                        {file.name}
+                      </span>
+                      <span className="block text-[11px] leading-tight text-muted">
+                        {formatFileSize(file.size)}
+                      </span>
                     </span>
-                  </span>
+                    <EyeIcon className="size-3.5 shrink-0 text-muted" />
+                  </button>
                   <button
                     type="button"
                     onClick={() => onRemoveAttachment(id)}

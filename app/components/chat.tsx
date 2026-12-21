@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { ChatComposer } from "./chat-composer";
+import { DocumentPreview } from "./document-preview";
 import {
   MAX_FILES,
   MAX_FILE_SIZE,
@@ -11,7 +10,8 @@ import {
   isSupportedFile,
   type Attachment,
 } from "./file-utils";
-import { PaperclipIcon } from "./icons";
+import { EyeIcon, PaperclipIcon } from "./icons";
+import { MarkdownContent } from "./markdown";
 
 const API_URL = (
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
@@ -88,93 +88,53 @@ function getErrorMessage(payload: unknown, status: number) {
   return `Request failed (${status}).`;
 }
 
-const markdownComponents: Components = {
-  p: ({ children }) => (
-    <p className="whitespace-pre-wrap leading-relaxed">{children}</p>
-  ),
-  ul: ({ children }) => (
-    <ul className="list-disc space-y-1 pl-5 leading-relaxed">{children}</ul>
-  ),
-  ol: ({ children }) => (
-    <ol className="list-decimal space-y-1 pl-5 leading-relaxed">{children}</ol>
-  ),
-  li: ({ children }) => <li className="whitespace-pre-wrap">{children}</li>,
-  strong: ({ children }) => (
-    <strong className="font-semibold">{children}</strong>
-  ),
-  a: ({ children, href }) => (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className="underline decoration-line-strong underline-offset-2 hover:decoration-foreground"
-    >
-      {children}
-    </a>
-  ),
-  code: ({ className, children }) => {
-    if (className) {
-      return (
-        <code className={`font-mono text-[13px] ${className}`}>{children}</code>
-      );
-    }
-    return (
-      <code className="rounded bg-foreground/10 px-1 py-0.5 font-mono text-[0.85em]">
-        {children}
-      </code>
-    );
-  },
-  pre: ({ children }) => (
-    <pre className="overflow-x-auto rounded-xl border border-line bg-surface p-3 font-mono text-[13px] leading-relaxed">
-      {children}
-    </pre>
-  ),
-  h1: ({ children }) => (
-    <h2 className="text-base font-semibold">{children}</h2>
-  ),
-  h2: ({ children }) => (
-    <h2 className="text-base font-semibold">{children}</h2>
-  ),
-  h3: ({ children }) => (
-    <h3 className="text-[15px] font-semibold">{children}</h3>
-  ),
-  blockquote: ({ children }) => (
-    <blockquote className="border-l-2 border-line-strong pl-3 text-muted">
-      {children}
-    </blockquote>
-  ),
-  table: ({ children }) => (
-    <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-left text-sm">
-        {children}
-      </table>
-    </div>
-  ),
-  th: ({ children }) => (
-    <th className="border-b border-line px-2 py-1.5 font-medium">{children}</th>
-  ),
-  td: ({ children }) => (
-    <td className="border-b border-line px-2 py-1.5 align-top">
-      {children}
-    </td>
-  ),
-};
+function filesForAssistantMessage(messages: ChatMessage[], index: number) {
+  for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+    const candidate = messages[cursor];
+    if (candidate.role === "user") return candidate.files;
+  }
+  return [];
+}
 
-function SentFileChip({ file }: { file: File }) {
+
+function SentFileChip({
+  file,
+  onPreviewFile,
+}: {
+  file: File;
+  onPreviewFile: (file: File) => void;
+}) {
   const type = getFileType(file.name);
   return (
-    <li className="flex max-w-56 items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1.5">
-      <span
-        className={`grid size-6 shrink-0 place-items-center rounded-md text-[8px] font-semibold tracking-wide ${type.className}`}
+    <li>
+      <button
+        type="button"
+        onClick={() => onPreviewFile(file)}
+        title={`Preview ${file.name}`}
+        aria-label={`Preview ${file.name}`}
+        className="flex max-w-56 items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1.5 text-left transition hover:border-line-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20"
       >
-        {type.label}
-      </span>
-      <span className="truncate text-xs font-medium">{file.name}</span>
+        <span
+          className={`grid size-6 shrink-0 place-items-center rounded-md text-[8px] font-semibold tracking-wide ${type.className}`}
+        >
+          {type.label}
+        </span>
+        <span className="truncate text-xs font-medium">{file.name}</span>
+        <EyeIcon className="size-3.5 shrink-0 text-muted" />
+      </button>
     </li>
   );
 }
 
-function SourceList({ sources }: { sources: Source[] }) {
+function SourceList({
+  sources,
+  files,
+  onPreviewFile,
+}: {
+  sources: Source[];
+  files: File[];
+  onPreviewFile: (file: File) => void;
+}) {
   const unique = new Map<string, Source>();
   for (const source of sources) {
     const key = `${source.file}::${source.page ?? ""}`;
@@ -188,16 +148,19 @@ function SourceList({ sources }: { sources: Source[] }) {
       <span className="mr-0.5 text-[11px] font-medium text-muted">Sources</span>
       {Array.from(unique.values()).map((source) => {
         const type = getFileType(source.file);
-        return (
-          <span
-            key={`${source.file}-${source.page ?? ""}`}
-            title={
-              source.score !== null
-                ? `Relevance ${Math.round(source.score * 100)}%`
-                : undefined
-            }
-            className="inline-flex max-w-64 items-center gap-2 rounded-md border border-line bg-surface px-2 py-1 text-[11px] text-muted"
-          >
+        const file = files.find((candidate) => candidate.name === source.file);
+        const key = `${source.file}-${source.page ?? ""}`;
+        const title = [
+          file ? `Preview ${source.file}` : source.file,
+          source.score !== null
+            ? `Relevance ${Math.round(source.score * 100)}%`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+
+        const content = (
+          <>
             <span
               className={`grid size-5 shrink-0 place-items-center rounded text-[7px] font-semibold tracking-wide ${type.className}`}
             >
@@ -207,7 +170,30 @@ function SourceList({ sources }: { sources: Source[] }) {
             {source.page !== null && (
               <span className="shrink-0">· p. {source.page}</span>
             )}
-          </span>
+          </>
+        );
+
+        const chipClassName =
+          "inline-flex max-w-64 items-center gap-2 rounded-md border border-line bg-surface px-2 py-1 text-[11px] text-muted";
+
+        if (!file) {
+          return (
+            <span key={key} title={title} className={chipClassName}>
+              {content}
+            </span>
+          );
+        }
+
+        return (
+          <button
+            key={key}
+            type="button"
+            onClick={() => onPreviewFile(file)}
+            title={title}
+            className={`${chipClassName} text-left transition hover:border-line-strong hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20`}
+          >
+            {content}
+          </button>
         );
       })}
     </div>
@@ -222,7 +208,13 @@ function AssistantAvatar() {
   );
 }
 
-function UserMessageView({ message }: { message: UserMessage }) {
+function UserMessageView({
+  message,
+  onPreviewFile,
+}: {
+  message: UserMessage;
+  onPreviewFile: (file: File) => void;
+}) {
   return (
     <div className="flex flex-col items-end gap-2">
       <div className="max-w-[88%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-accent px-4 py-2.5 text-[15px] leading-relaxed text-accent-foreground sm:max-w-[80%]">
@@ -231,7 +223,11 @@ function UserMessageView({ message }: { message: UserMessage }) {
       {message.files.length > 0 && (
         <ul className="flex max-w-full flex-wrap justify-end gap-1.5">
           {message.files.map((file, index) => (
-            <SentFileChip key={`${file.name}-${index}`} file={file} />
+            <SentFileChip
+              key={`${file.name}-${index}`}
+              file={file}
+              onPreviewFile={onPreviewFile}
+            />
           ))}
         </ul>
       )}
@@ -241,10 +237,14 @@ function UserMessageView({ message }: { message: UserMessage }) {
 
 function AssistantMessageView({
   message,
+  files,
   onRetry,
+  onPreviewFile,
 }: {
   message: AssistantMessage;
+  files: File[];
   onRetry: (id: string) => void;
+  onPreviewFile: (file: File) => void;
 }) {
   return (
     <div className="flex gap-3">
@@ -265,15 +265,14 @@ function AssistantMessageView({
           </>
         ) : (
           <>
-            <div className="min-w-0 text-[15px] leading-relaxed [&>*+*]:mt-3">
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                components={markdownComponents}
-              >
-                {message.text}
-              </ReactMarkdown>
-            </div>
-            <SourceList sources={message.sources} />
+            <MarkdownContent className="text-[15px]">
+              {message.text}
+            </MarkdownContent>
+            <SourceList
+              sources={message.sources}
+              files={files}
+              onPreviewFile={onPreviewFile}
+            />
           </>
         )}
       </div>
@@ -303,6 +302,7 @@ export function Chat() {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [previewFile, setPreviewFile] = useState<File | null>(null);
 
   const inFlightRef = useRef(false);
   const endRef = useRef<HTMLDivElement>(null);
@@ -507,6 +507,7 @@ export function Chat() {
     setMessage("");
     setAttachments([]);
     setErrors([]);
+    setPreviewFile(null);
   }
 
   const composer = (
@@ -516,6 +517,7 @@ export function Chat() {
       attachments={attachments}
       onAddFiles={addFiles}
       onRemoveAttachment={removeAttachment}
+      onPreviewFile={setPreviewFile}
       errors={errors}
       isSubmitting={isLoading}
       onSubmit={handleComposerSubmit}
@@ -551,14 +553,20 @@ export function Chat() {
           <>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
               <div className="mx-auto w-full max-w-2xl space-y-8 px-4 py-6 sm:px-6">
-                {messages.map((item) =>
+                {messages.map((item, index) =>
                   item.role === "user" ? (
-                    <UserMessageView key={item.id} message={item} />
+                    <UserMessageView
+                      key={item.id}
+                      message={item}
+                      onPreviewFile={setPreviewFile}
+                    />
                   ) : (
                     <AssistantMessageView
                       key={item.id}
                       message={item}
+                      files={filesForAssistantMessage(messages, index)}
                       onRetry={handleRetry}
+                      onPreviewFile={setPreviewFile}
                     />
                   ),
                 )}
@@ -587,6 +595,14 @@ export function Chat() {
           </div>
         )}
       </main>
+
+      {previewFile && (
+        <DocumentPreview
+          key={`${previewFile.name}:${previewFile.size}:${previewFile.lastModified}`}
+          file={previewFile}
+          onClose={() => setPreviewFile(null)}
+        />
+      )}
     </div>
   );
 }

@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "RAG Chat — Chat with your documents",
+  title: "RAG Chat  Chat with your documents",
   description:
     "Upload PDFs, Word documents, Markdown, or text files and ask questions about them.",
 };

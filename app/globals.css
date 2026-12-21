@@ -67,3 +67,37 @@ body {
     transform: translateY(-2px);
   }
 }
+
+.document-preview::backdrop {
+  background-color: rgb(0 0 0 / 0.45);
+  backdrop-filter: blur(2px);
+}
+
+.docx-preview-host .docx-wrapper {
+  background: transparent;
+  padding: 0;
+}
+
+.docx-preview-host .docx-wrapper > section.docx {
+  background: #ffffff;
+  color: #1c1917;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.06),
+    0 18px 40px -28px rgb(0 0 0 / 0.4);
+  margin: 0 auto 1.5rem;
+  max-width: 100%;
+}
+
+.docx-preview-host .docx-wrapper > section.docx:last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 639px) {
+  .docx-preview-host {
+    min-width: 680px;
+  }
+
+  .docx-preview-host .docx-wrapper > section.docx {
+    padding: 32px 24px !important;
+  }
+}
